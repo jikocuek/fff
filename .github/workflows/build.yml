@@ -27,9 +27,24 @@ jobs:
           python3 native/patch.py
       - name: Sync
         run: npx cap sync android
+      - name: Gradle mirror (hindari 429 Maven Central)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'EOF'
+          gradle.beforeProject { p ->
+            p.repositories { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' } }
+            p.buildscript.repositories { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' } }
+          }
+          EOF
       - name: Build debug APK
         working-directory: android
-        run: chmod +x gradlew && ./gradlew assembleDebug
+        run: |
+          chmod +x gradlew
+          for i in 1 2 3 4; do
+            if ./gradlew assembleDebug --no-daemon; then exit 0; fi
+            echo "Percobaan $i gagal, ulangi..."; sleep 40
+          done
+          exit 1
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
