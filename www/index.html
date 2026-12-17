@@ -44,6 +44,7 @@ h1{font-size:34px;line-height:1.08;letter-spacing:-.03em;margin:44px 0 10px;font
 .tm{color:var(--mu);font-size:12.5px;font-variant-numeric:tabular-nums}
 #tw{position:relative;margin:0 16px;padding:6px 0;touch-action:none}
 #tb{display:flex;gap:2px;height:46px;border-radius:8px;overflow:hidden}
+#tb.tm{display:block;position:relative}
 #tb .b{flex:1;background:var(--s2) center/cover;display:grid;place-items:center;color:var(--mu);font-size:10px;letter-spacing:.1em}
 #tb .e{flex:1;display:grid;place-items:center;color:var(--mu);font-size:12px;background:var(--s1);border:1px dashed var(--bd);border-radius:8px}
 #ta{height:14px;margin-top:4px;border-radius:4px;background:var(--s1);color:var(--mu);font-size:10px;padding:0 8px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -121,7 +122,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:11px;color:var(--mu);max
 <button class="btn" id="cs">Selesai</button></div></div>
 <input type="file" id="fm" class="hid">
 </section>
-<div class="sheet" id="ms"><div><h2 id="mh">Gagal</h2><div id="mb" style="color:var(--mu);line-height:1.5"></div><pre id="mp"></pre><button class="btn" id="mo">Tutup</button></div></div>
+<div class="sheet" id="ms"><div><h2 id="mh">Gagal</h2><div id="mb" style="color:var(--mu);line-height:1.5"></div><pre id="mp"></pre><button class="btn" id="mc" style="background:var(--s2);color:var(--tx)">Salin detail</button><button class="btn" id="mo">Tutup</button></div></div>
 <div class="toast" id="to"></div>
 
 <script>
@@ -137,6 +138,7 @@ function toast(m){var t=$("to");t.textContent=m;t.classList.add("on");clearTimeo
 function busy(t,c){$("lt").textContent=t;$("xc").classList.toggle("hid",!c);$("ld").classList.add("on")}
 function idle(){$("ld").classList.remove("on")}
 function msg(h,b,p){$("mh").textContent=h;$("mb").textContent=b;$("mp").textContent=p||"";$("ms").classList.add("on")}
+$("mc").onclick=function(){var t=$("mp").textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){toast("Detail disalin")}).catch(function(){toast("Tidak bisa menyalin")})};
 $("mo").onclick=function(){$("ms").classList.remove("on")};
 function fmt(t){t=Math.max(0,t);return Math.floor(t/60)+":"+("0"+Math.floor(t%60)).slice(-2)}
 setTimeout(function(){show("home")},2700);
@@ -184,24 +186,36 @@ function mk(s,blob){
   else{el=new Image();el.onload=function(){paint(S.t);clearTimeout(mk.h);mk.h=setTimeout(function(){tl();if(S.tab!=="Info")list()},150)};el.src=s.url}
   s.el=el}
 function open(name,size){S.name=name;S.size=size||0;S.t=0;S.cur=-1;S.tab="Media";stop();show("play")}
+function parseXML(x){
+  var out={dur:0,media:[]},seen={};
+  try{var doc=new DOMParser().parseFromString(x,"text/xml");if(doc.getElementsByTagName("parsererror").length)throw 0;
+    var all=doc.getElementsByTagName("*"),map={},i,e;
+    for(i=0;i<all.length;i++){e=all[i];if(e.tagName!=="media")continue;var u=e.getAttribute("uri")||e.getAttribute("id")||"";if(!u||seen[u])continue;seen[u]=1;
+      var ty=e.getAttribute("type")||"",fn=e.getAttribute("filename")||e.getAttribute("title")||"";
+      var m={uri:u,fn:fn,kind:/^audio/i.test(ty)||/\.(mp3|m4a|aac|wav|ogg)$/i.test(fn)?"Audio":/^video/i.test(ty)||/\.(mp4|mov|webm)$/i.test(fn)?"Video":"Foto",t0:1e12,t1:0};out.media.push(m);map[u]=m}
+    var sc=doc.getElementsByTagName("scene")[0],mx=sc?parseFloat(sc.getAttribute("totalTime")||0)||0:0;
+    for(i=0;i<all.length;i++){e=all[i];var it=e.getAttribute("inTime"),ot=e.getAttribute("outTime");if(ot===null&&it===null)continue;
+      var a=parseFloat(it||0),b=parseFloat(ot||0);if(b>mx)mx=b;
+      for(var k=0;k<e.attributes.length;k++){var q=map[e.attributes[k].value];if(q&&b>a){if(a<q.t0)q.t0=a;if(b>q.t1)q.t1=b}}}
+    out.dur=mx>0?mx/1000:0;
+    out.media.forEach(function(q){if(!(q.t1>q.t0)){q.t0=-1;q.t1=-1}else{q.t0/=1000;q.t1/=1000}})
+  }catch(err){var re=/uri\s*=\s*"([^"]+)"/gi,m2;while((m2=re.exec(x))){if(!seen[m2[1]]){seen[m2[1]]=1;out.media.push({uri:m2[1],fn:"",kind:/\.(mp3|m4a|aac|wav|ogg)/i.test(m2[1])?"Audio":/\.(mp4|mov|webm)/i.test(m2[1])?"Video":"Foto",t0:-1,t1:-1})}}}
+  return out}
 function ingest(files,name,size){
   var xml="",med=[];
   files.forEach(function(f){var k=sniff(f.data,f.name);
     if(k&&!/thumb/i.test(f.name))med.push({n:f.name,d:f.data,k:k});
-    else if(!k&&f.data[0]===60&&f.data.length>xml.length)xml=new TextDecoder().decode(f.data)});
-  var base=function(n){return n.split("/").pop().replace(/\.[^.]+$/,"")};
-  if(xml)med.forEach(function(m){var i=xml.indexOf(base(m.n));m.o=i<0?1e12:i});
-  med.sort(function(a,b){return(a.o||0)-(b.o||0)});
-  open(name,size);S.dk=false;S.dur=10;
-  S.slots=med.map(function(m){var s={id:base(m.n),kind:m.k[0],url:null,el:null,file:m.n.split("/").pop()};mk(s,new Blob([m.d],{type:m.k[1]}));return s});
-  if(!S.slots.length&&xml){var seen={},re=/(?:fileUrl|url|src|path)\s*=\s*"([^"]+)"/gi,m;
-    while((m=re.exec(xml))){var u=m[1];if(!seen[u]&&/\.(jpe?g|png|webp|gif|mp4|mov|webm|m4a|mp3|aac|wav|ogg)(\?|$)|^[0-9a-f]{16,}$/i.test(u)){seen[u]=1;S.slots.push({id:u,kind:/\.(m4a|mp3|aac|wav|ogg)/i.test(u)?"Audio":/\.(mp4|mov|webm)/i.test(u)?"Video":"Foto",url:null,el:null,file:""})}}}
-  var d=0,re2=/(?:endTime|duration)\s*=\s*"([\d.]+)"/gi,q;while((q=re2.exec(xml))){d=Math.max(d,parseFloat(q[1]))}
-  if(d>1000)d/=1000;if(d>0&&d<3600){S.dur=d;S.dk=true}
+    else if(!k){var z=f.data[0]===0xEF?3:0;if(f.data[z]===60&&f.data.length>xml.length)xml=new TextDecoder().decode(f.data)}});
+  var base=function(n){return n.split("/").pop().replace(/\.[^.]+$/,"")},px=xml?parseXML(xml):{dur:0,media:[]};
+  med.forEach(function(m){var b=base(m.n);m.x=px.media.filter(function(q){return q.uri.indexOf(b)>=0||(q.fn&&q.fn.indexOf(b)>=0)})[0];var i=xml?xml.indexOf(b):0;m.o=i<0?1e12:i});
+  med.sort(function(a,b){return a.o-b.o});
+  open(name,size);S.dk=px.dur>0;S.dur=px.dur>0?px.dur:10;
+  S.slots=med.map(function(m){var s={id:base(m.n),kind:m.k[0],url:null,el:null,file:m.n.split("/").pop(),t0:m.x?m.x.t0:-1,t1:m.x?m.x.t1:-1};mk(s,new Blob([m.d],{type:m.k[1]}));return s});
+  if(!S.slots.length)S.slots=px.media.map(function(q){return{id:q.fn||q.uri.split("/").pop(),kind:q.kind,url:null,el:null,file:"",t0:q.t0,t1:q.t1}});
   $("pn").textContent=name;setTab("Media");tl();upd();paint(0);idle();
   var n=S.slots.filter(function(s){return s.el}).length;
-  toast(n?n+" media terbaca":(S.slots.length?"Slot terbaca, isi media manual":"Tidak ada media di preset ini"))}
-function expand(items){return Promise.all(items.map(function(f){return isZip(f.data)?unzip(f.data):[f]})).then(function(a){return[].concat.apply([],a)})}
+  toast(n?n+" media terbaca":(S.slots.length?S.slots.length+" slot terbaca, isi media manual":"Tidak ada media di preset ini"))}
+function expand(items,d){d=d||0;return Promise.all(items.map(function(f){return isZip(f.data)&&d<3?unzip(f.data).then(function(a){return expand(a,d+1)}):[f]})).then(function(a){return[].concat.apply([],a)})}
 
 /* ---------- import ---------- */
 $("bX").onclick=function(){$("fx").click()};
@@ -219,32 +233,40 @@ async function importLink(){
   try{localStorage.setItem("amzlk",u)}catch(e){}
   show("play");busy("Membaca link share…");
   try{
-    var files=[];
+    var files=[],title="Link import";
     if(!m){busy("Mengunduh file…");files=await expand([{name:u.split("?")[0],data:await get(u,true)}])}
     else{
-      var pre="share/u/"+m[1]+"/p/"+m[2],B="https://firebasestorage.googleapis.com/v0/b/alight-creative.appspot.com/o",title="Link share";
-      try{var h=await get(u),mb=h.match(/firebasestorage\.googleapis\.com\/v0\/b\/([^\/"'?]+)\/o/);if(mb)B="https://firebasestorage.googleapis.com/v0/b/"+mb[1]+"/o";
+      var pid=m[2],pre="share/u/"+m[1]+"/p/"+pid,B="https://firebasestorage.googleapis.com/v0/b/alight-creative.appspot.com/o",h="";
+      try{h=await get(u);var mb=h.match(/firebasestorage\.googleapis\.com\/v0\/b\/([^\/"'?]+)\/o/);if(mb)B="https://firebasestorage.googleapis.com/v0/b/"+mb[1]+"/o";
         var mt=h.match(/og:title[^>]*content="([^"]+)"|og:title:\s*(.+)/);if(mt)title=(mt[1]||mt[2]).trim()}catch(e){log.push("halaman: "+e)}
-      var names=[],ext=[];
-      try{(h.match(/https?:[^"'\s<>\\)]+/g)||[]).forEach(function(x){if(/firebasestorage|\.(zip|xml|alightmotion)(\?|$)/i.test(x)&&!/thumb/i.test(x)&&ext.indexOf(x)<0)ext.push(x)})}catch(e){}
-      log.push("link di halaman: "+ext.length);
-      var lp=[pre+"/",pre];
-      for(var q=0;q<lp.length;q++){try{var j=JSON.parse(await get(B+"?prefix="+encodeURIComponent(lp[q])+"&maxResults=1000"));(j.items||[]).forEach(function(i){if(names.indexOf(i.name)<0)names.push(i.name)});log.push("list "+lp[q].slice(-6)+": "+(j.items||[]).length+" item")}catch(e){log.push("list "+lp[q].slice(-6)+": "+e)}}
-      if(!names.length){var g=[pre+"/package",pre+"/package.zip",pre+"/project.zip",pre+"/project.xml",pre+"/project",pre+"/package.alightmotion",pre+"/project.alightmotion",pre+".zip",pre+".alightmotion",pre+"/data.zip",pre+"/media.zip"];
-        for(var i=0;i<g.length;i++){try{await get(B+"/"+encodeURIComponent(g[i]));names.push(g[i])}catch(e){log.push(g[i].replace(pre,"…")+": "+e)}}}
-      names=names.filter(function(n){return!/thumb/i.test(n)});
-      if(!names.length&&!ext.length)throw "paket tidak ditemukan";
-      for(var x=0;x<ext.length;x++){busy("Mengunduh tautan "+(x+1)+"/"+ext.length);try{files.push({name:ext[x].split("?")[0],data:await get(ext[x],true)})}catch(e){log.push("tautan: "+e)}}
-      for(var k=0;k<names.length;k++){
-        busy("Mengunduh "+(k+1)+"/"+names.length+": "+names[k].split("/").pop());
-        var e0=B+"/"+encodeURIComponent(names[k]),tok="";
-        try{tok=(JSON.parse(await get(e0)).downloadTokens||"").split(",")[0]}catch(e){}
-        var d;try{d=await get(e0+"?alt=media"+(tok?"&token="+tok:""),true)}catch(e){log.push("unduh: "+e);continue}
-        files.push({name:names[k],data:d})}
-      if(!files.length)throw "unduhan gagal";
-      files=await expand(files);u=title}
-    ingest(files,m?u:"Link import",files.reduce(function(a,f){return a+f.data.length},0))
-  }catch(e){idle();show("home");msg("Link belum bisa dimuat",navigator.onLine?"Server tidak memberi akses ke paket ini. Ekspor preset sebagai file lalu buka lewat Buka dari file.":"Tidak ada koneksi internet.",log.concat([String(e)]).join("\n"))}}
+      var ext=[];(h.match(/https?:[^"'\s<>\\)]+/g)||[]).forEach(function(x){if(/firebasestorage|\.(zip|xml|alightmotion)(\?|$)/i.test(x)&&!/thumb/i.test(x)&&ext.indexOf(x)<0)ext.push(x)});
+      log.push("halaman "+h.length+" B, tautan "+ext.length);
+      var bases=["package","project","scene","preset","share","export","archive","bundle","data","content","main","index","manifest","meta","metadata","info","pkg","media","assets","files","projects","payload","file","source","original","am","alightmotion","xml","project_xml","1","0"],
+          exs=["",".zip",".xml",".json",".alightmotion",".am",".bin",".gz",".amp",".pkg"],cand=[pre+"/thumb-small.jpg"];
+      bases.forEach(function(b){exs.forEach(function(x){cand.push(pre+"/"+b+x)})});
+      [pid,pid.split("-")[0],pid.split("-")[1]||"x"].forEach(function(b){exs.forEach(function(x){cand.push(pre+"/"+b+x)})});
+      var hits=[],st={};
+      var probe=function(n){return get(B+"/"+encodeURIComponent(n)).then(function(t){var j={};try{j=JSON.parse(t)}catch(e){}
+        if(!hits.some(function(x){return x.name===n}))hits.push({name:n,size:+j.size||0,tok:(j.downloadTokens||"").split(",")[0],type:j.contentType||""})}).catch(function(e){var k=String(e).slice(0,8);st[k]=(st[k]||0)+1})};
+      for(var i=0;i<cand.length;i+=12){busy("Mencari paket… "+Math.min(i+12,cand.length)+"/"+cand.length);await Promise.all(cand.slice(i,i+12).map(probe))}
+      log.push("dicoba "+cand.length+": "+Object.keys(st).map(function(k){return k+"×"+st[k]}).join(" ")+", ada "+hits.length);
+      hits.forEach(function(x){log.push("• "+x.name.split("/").pop()+" "+x.size+"B "+x.type)});
+      var th=hits.filter(function(x){return/thumb/i.test(x.name)});if(th.length)log.push("thumb terbaca: akses folder valid");
+      var dl=hits.filter(function(x){return!/thumb/i.test(x.name)});
+      for(var d1=0;d1<dl.length;d1++){var x=dl[d1];busy("Mengunduh "+(d1+1)+"/"+dl.length+": "+x.name.split("/").pop());
+        var url=B+"/"+encodeURIComponent(x.name)+"?alt=media"+(x.tok?"&token="+x.tok:"");
+        try{var data=await get(url,true);files.push({name:x.name,data:data});
+          if(/json/i.test(x.type)||/\.json$/i.test(x.name)){var tx=new TextDecoder().decode(data);log.push("json: "+tx.slice(0,160).replace(/\s+/g," "));
+            var rs=tx.match(/"[^"]{3,200}\.(zip|xml|alightmotion|jpe?g|png|webp|mp4|mp3|m4a|mov)"/gi)||[];
+            for(var r=0;r<rs.length&&r<30;r++){var v=rs[r].slice(1,-1),nm=/^https?:/.test(v)?null:(v.indexOf("share/")==0?v:pre+"/"+v);
+              try{if(nm){await probe(nm);var hh=hits[hits.length-1];if(hh&&hh.name===nm&&!files.some(function(f){return f.name===nm})){files.push({name:nm,data:await get(B+"/"+encodeURIComponent(nm)+"?alt=media"+(hh.tok?"&token="+hh.tok:""),true)})}}
+                else files.push({name:v.split("?")[0],data:await get(v,true)})}catch(e){log.push("ref: "+e)}}}
+        }catch(e){log.push("unduh: "+e)}}
+      for(var x2=0;x2<ext.length;x2++){busy("Mengunduh tautan "+(x2+1)+"/"+ext.length);try{files.push({name:ext[x2].split("?")[0],data:await get(ext[x2],true)})}catch(e){log.push("tautan: "+e)}}
+      if(!files.length)throw "tidak ada file paket yang bisa dibaca";
+      files=await expand(files)}
+    ingest(files,title,files.reduce(function(a,f){return a+f.data.length},0))
+  }catch(e){idle();show("home");msg("Link belum bisa dimuat",navigator.onLine?"Nama file paket di server belum ketemu. Ekspor preset sebagai file lalu buka lewat Buka dari file, atau salin detail ini dan kirim ke saya.":"Tidak ada koneksi internet.",log.concat([String(e)]).join("\n"))}}
 $("bS").onclick=function(){open("Preset demo",0);S.dk=true;S.dur=9;
   S.slots=[0,1,2].map(function(i){var c=document.createElement("canvas");c.width=270;c.height=480;var g=c.getContext("2d"),q=g.createLinearGradient(0,0,270,480);
     q.addColorStop(0,["#ff5a36","#3a5bff","#2fbf8a"][i]);q.addColorStop(1,"#000");g.fillStyle=q;g.fillRect(0,0,270,480);g.fillStyle="#fff";g.font="800 120px system-ui";g.textAlign="center";g.fillText(i+1,135,290);
@@ -256,8 +278,14 @@ function setTab(k){S.tab=k;[].forEach.call($("nv").children,function(b){b.classL
 $("nv").onclick=function(e){if(e.target.dataset.k)setTab(e.target.dataset.k)};
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function ic(n){return'<svg class="i"><use href="#'+n+'"/></svg>'}
-function tl(){var v=vis();$("tb").innerHTML=v.length?v.map(function(s){return'<div class="b"'+(s.kind==="Foto"?' style="background-image:url('+s.url+')"':'')+'>'+(s.kind==="Video"?"VIDEO":"")+'</div>'}).join(""):'<div class="e">Belum ada media</div>';
-  var a=aud()[0];$("ta").textContent=a?"♪ "+a.file:"";$("ps").textContent=S.slots.length+" slot"}
+function tl(){var v=vis(),d=D(),timed=v.length&&v.every(function(s){return s.t1>s.t0}),tb=$("tb"),h="";
+  tb.className=timed?"tm":"";
+  if(!v.length){h='<div class="e">Belum ada media</div>';tb.style.height="46px"}
+  else if(timed){var lanes=[],H=0;v.forEach(function(s){var L=0;while(lanes[L]!==undefined&&lanes[L]>s.t0+.001)L++;lanes[L]=s.t1;if(L>H)H=L;s._l=L});
+    var lh=Math.max(8,Math.min(30,Math.floor(60/(H+1))-2));
+    h=v.map(function(s){return'<div class="b" style="position:absolute;left:'+(s.t0/d*100)+'%;width:'+Math.max(.8,(s.t1-s.t0)/d*100)+'%;top:'+s._l*(lh+2)+'px;height:'+lh+'px;border-radius:4px;'+(s.kind==="Foto"&&s.url?'background-image:url('+s.url+')':'')+'"></div>'}).join("");tb.style.height=(H+1)*(lh+2)-2+"px"}
+  else{h=v.map(function(s){return'<div class="b"'+(s.kind==="Foto"?' style="background-image:url('+s.url+')"':'')+'>'+(s.kind==="Video"?"VIDEO":"")+'</div>'}).join("");tb.style.height="46px"}
+  tb.innerHTML=h;var a=aud()[0];$("ta").textContent=a?"♪ "+a.file:"";$("ps").textContent=S.slots.length+" slot"+(timed?" · timeline asli":"")}
 function list(){var k=S.tab,h="",n=0;
   if(k==="Info"){var all=S.slots,rows=[["Nama",S.name||"-"],["Ukuran",S.size?(S.size/1048576).toFixed(2)+" MB":"-"],["Media",all.filter(function(s){return s.kind!=="Audio"}).length],["Audio",all.filter(function(s){return s.kind==="Audio"}).length],["Terisi",all.filter(function(s){return s.el}).length+" / "+all.length],["Durasi",fmt(D())],["Output",cv.width+"×"+cv.height+" · "+S.cfg.fps+" fps"]];
     $("ls").innerHTML=rows.map(function(r){return'<div class="row">'+r[0]+"<span>"+esc(r[1])+"</span></div>"}).join("");return}
@@ -280,8 +308,12 @@ function fit(el,sc){var w=el.videoWidth||el.naturalWidth||el.width,h=el.videoHei
   var k=Math.max(cv.width/w,cv.height/h)*sc;cx.drawImage(el,(cv.width-w*k)/2,(cv.height-h*k)/2,w*k,h*k)}
 function paint(t){cx.globalAlpha=1;cx.fillStyle="#080808";cx.fillRect(0,0,cv.width,cv.height);
   var v=vis();if(!v.length){cx.fillStyle="#7a7a7a";cx.font=Math.round(cv.width/28)+"px system-ui";cx.textAlign="center";cx.fillText("Belum ada media",cv.width/2,cv.height/2);return}
-  var seg=D()/v.length,i=Math.min(v.length-1,Math.floor(t/seg)),l=t-i*seg,F=Math.min(.5,seg/3),x=i>0&&l<F;
-  if(x)fit(v[i-1].el,1.08);cx.globalAlpha=x?l/F:1;fit(v[i].el,1+.08*Math.min(1,l/seg));cx.globalAlpha=1;
+  var timed=v.every(function(s){return s.t1>s.t0}),i,l;
+  if(timed){i=-1;v.forEach(function(s,k){if(t>=s.t0&&t<s.t1&&(i<0||s.t0>=v[i].t0))i=k});
+    if(i<0){v.forEach(function(s,k){if(s.t0<=t&&(i<0||s.t0>=v[i].t0))i=k});if(i<0)i=0}
+    var s0=v[i];l=t-s0.t0;cx.globalAlpha=l<0?1:Math.min(1,l/.15+.05);fit(s0.el,1+.06*Math.max(0,Math.min(1,l/(s0.t1-s0.t0))));cx.globalAlpha=1}
+  else{var seg=D()/v.length,F=Math.min(.5,seg/3);i=Math.min(v.length-1,Math.floor(t/seg));l=t-i*seg;var x=i>0&&l<F;
+    if(x)fit(v[i-1].el,1.08);cx.globalAlpha=x?l/F:1;fit(v[i].el,1+.08*Math.min(1,l/seg));cx.globalAlpha=1}
   if(i!==S.cur){S.cur=i;v.forEach(function(s,k){if(s.el.tagName==="VIDEO"){if(k===i){try{s.el.currentTime=l%(s.el.duration||1)}catch(e){}if(S.run)s.el.play().catch(function(){})}else s.el.pause()}})}}
 function upd(){var p=D()?Math.min(100,S.t/D()*100):0;$("ph").style.left=p+"%";$("tm").textContent=fmt(S.t)+" / "+fmt(D());if(S.exp)$("lt").textContent="Merender video… "+Math.round(p)+"%"}
 function tick(n){if(!S.run)return;S.t+=(n-S.last)/1000;S.last=n;var d=D();
