@@ -21,6 +21,10 @@ jobs:
         run: npx cap add android
       - name: Generate icon and splash
         run: npx capacitor-assets generate --android
+      - name: Fullscreen native patch
+        run: |
+          cp native/MainActivity.java android/app/src/main/java/com/amz/player/MainActivity.java
+          python3 native/patch.py
       - name: Sync
         run: npx cap sync android
       - name: Build debug APK
